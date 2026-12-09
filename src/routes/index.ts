@@ -1,26 +1,25 @@
 import { Router } from "express";
-import { adminRouter } from "../modules/admin/routes.js";
-import { appointmentsRouter } from "../modules/appointments/routes.js";
-import { authRouter } from "../modules/auth/routes.js";
-import { availabilityRouter } from "../modules/availability/routes.js";
-import { clinicsRouter } from "../modules/clinics/routes.js";
-import { discoveryRouter } from "../modules/discovery/routes.js";
-import { doctorsRouter } from "../modules/doctors/routes.js";
-import { notificationsRouter } from "../modules/notifications/routes.js";
-import { patientsRouter } from "../modules/patients/routes.js";
-import { specialtiesRouter } from "../modules/specialties/routes.js";
+import { bookingRouter } from "../modules/booking/routes.ts";
+import { clinicsRouter } from "../modules/clinics/routes.ts";
+import { discoveryRouter, specialtiesRouter } from "../modules/directory/routes.ts";
+import { doctorsRouter } from "../modules/doctors/routes.ts";
+import { identityRouter } from "../modules/identity/routes.ts";
+import { notificationsRouter } from "../modules/notifications/routes.ts";
+import { operationsRouter } from "../modules/operations/routes.ts";
+import { patientsRouter } from "../modules/patients/routes.ts";
+import { schedulingRouter } from "../modules/scheduling/routes.ts";
 
 export const apiRouter = Router();
 
-apiRouter.use("/auth", authRouter);
+apiRouter.use("/auth", identityRouter);
 apiRouter.use("/patients", patientsRouter);
 apiRouter.use("/doctors", doctorsRouter);
-// Availability is nested under the doctor's own scope: /doctors/me/availability.
-apiRouter.use("/doctors/me", availabilityRouter);
+// Scheduling is nested under the doctor's own scope: /doctors/me/availability.
+apiRouter.use("/doctors/me", schedulingRouter);
 // Public discovery shares /doctors; the doctor self-router is mounted first.
 apiRouter.use("/doctors", discoveryRouter);
 apiRouter.use("/clinics", clinicsRouter);
 apiRouter.use("/specialties", specialtiesRouter);
-apiRouter.use("/appointments", appointmentsRouter);
+apiRouter.use("/appointments", bookingRouter);
 apiRouter.use("/notifications", notificationsRouter);
-apiRouter.use("/admin", adminRouter);
+apiRouter.use("/admin", operationsRouter);

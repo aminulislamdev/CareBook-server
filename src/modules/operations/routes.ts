@@ -1,3 +1,3 @@
 import { Router } from "express";
 
-export const adminRouter = Router();
+export const operationsRouter = Router();

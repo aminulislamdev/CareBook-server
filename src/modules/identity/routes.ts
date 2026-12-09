@@ -1,3 +1,3 @@
 import { Router } from "express";
 
-export const authRouter = Router();
+export const identityRouter = Router();
