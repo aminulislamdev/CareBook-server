@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { bookingRouter } from "../modules/booking/routes.ts";
-import { clinicsRouter } from "../modules/clinics/routes.ts";
-import { discoveryRouter, specialtiesRouter } from "../modules/directory/routes.ts";
-import { doctorsRouter } from "../modules/doctors/routes.ts";
+import { clinicsRouter } from "../modules/clinics/clinics.routes.ts";
+import { specialtiesRouter } from "../modules/directory/directory.routes.ts";
+import { doctorsRouter } from "../modules/doctors/doctors.routes.ts";
 import { identityRouter } from "../modules/identity/routes.ts";
 import { notificationsRouter } from "../modules/notifications/routes.ts";
 import { operationsRouter } from "../modules/operations/routes.ts";
@@ -13,11 +13,9 @@ export const apiRouter = Router();
 
 apiRouter.use("/auth", identityRouter);
 apiRouter.use("/patients", patientsRouter);
-apiRouter.use("/doctors", doctorsRouter);
-// Scheduling is nested under the doctor's own scope: /doctors/me/availability.
+// Self-scoped doctor routes are mounted before the public /doctors router.
 apiRouter.use("/doctors/me", schedulingRouter);
-// Public discovery shares /doctors; the doctor self-router is mounted first.
-apiRouter.use("/doctors", discoveryRouter);
+apiRouter.use("/doctors", doctorsRouter);
 apiRouter.use("/clinics", clinicsRouter);
 apiRouter.use("/specialties", specialtiesRouter);
 apiRouter.use("/appointments", bookingRouter);
