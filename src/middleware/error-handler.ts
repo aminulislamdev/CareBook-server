@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
-import { AppError } from "../lib/errors.js";
-import { logger } from "../lib/logger.js";
+import { AppError } from "../lib/errors.ts";
+import { logger } from "../lib/logger.ts";
 
 /**
  * Single error boundary. Converts known application errors and unknown
