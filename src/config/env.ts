@@ -104,14 +104,28 @@ function parseOptionalUrl(name: string): string | undefined {
   }
 }
 
-function parseDatabaseUrl(): string | undefined {
-  const value = readValue("DATABASE_URL");
+function parseMongoUri(): string | undefined {
+  const value = readValue("MONGODB_URI");
   if (value === undefined) {
     return undefined;
   }
 
   if (!value.startsWith("mongodb://") && !value.startsWith("mongodb+srv://")) {
-    issues.push("DATABASE_URL must start with mongodb:// or mongodb+srv:// when provided.");
+    issues.push("MONGODB_URI must start with mongodb:// or mongodb+srv:// when provided.");
+    return undefined;
+  }
+
+  return value;
+}
+
+function parseMongoDbName(): string | undefined {
+  const value = readValue("MONGODB_DB_NAME");
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) {
+    issues.push("MONGODB_DB_NAME must be 1-64 characters using letters, numbers, underscores, or hyphens.");
     return undefined;
   }
 
@@ -134,7 +148,12 @@ function parseBetterAuthSecret(): string | undefined {
 
 const apiBaseUrl = parseUrl("API_BASE_URL", `http://localhost:${port}`, true);
 const frontendUrl = parseUrl("FRONTEND_URL", "http://localhost:3000", true);
-const databaseUrl = parseDatabaseUrl();
+const mongodbUri = parseMongoUri();
+const mongodbDbName = parseMongoDbName();
+
+if (mongodbUri !== undefined && readValue("MONGODB_DB_NAME") === undefined) {
+  issues.push("MONGODB_DB_NAME is required when MONGODB_URI is provided.");
+}
 const betterAuthUrl = parseOptionalUrl("BETTER_AUTH_URL");
 const betterAuthSecret = parseBetterAuthSecret();
 
@@ -145,9 +164,9 @@ if (issues.length > 0) {
 /**
  * The only place process.env is read directly.
  * Required now: NODE_ENV (defaulted), PORT (defaulted), API_BASE_URL and
- * FRONTEND_URL in production. DATABASE_URL, BETTER_AUTH_SECRET, and
- * BETTER_AUTH_URL are validated when present but are not required until
- * their stages are implemented.
+ * FRONTEND_URL in production. MONGODB_URI/MONGODB_DB_NAME,
+ * BETTER_AUTH_SECRET, and BETTER_AUTH_URL are validated when present but are
+ * not required until their stages are implemented.
  */
 export const env = Object.freeze({
   nodeEnv,
@@ -157,7 +176,8 @@ export const env = Object.freeze({
   port,
   apiBaseUrl,
   frontendUrl,
-  databaseUrl,
+  mongodbUri,
+  mongodbDbName,
   betterAuthUrl,
   betterAuthSecret
 });
@@ -172,7 +192,8 @@ export function describeEnv(): Record<string, string | number | boolean | null> 
     port: env.port,
     apiBaseUrl: env.apiBaseUrl,
     frontendUrl: env.frontendUrl,
-    databaseConfigured: env.databaseUrl !== undefined,
+    mongodbConfigured: env.mongodbUri !== undefined,
+    mongodbDbNameConfigured: env.mongodbDbName !== undefined,
     betterAuthUrl: env.betterAuthUrl ?? null,
     betterAuthConfigured: env.betterAuthSecret !== undefined
   };

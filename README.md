@@ -56,7 +56,8 @@ npm run dev
 | `PORT` | No (default `8000`) | Integer 1-65535 | HTTP port |
 | `API_BASE_URL` | In production (default in dev/test) | Absolute `http`/`https` URL | The API's own base URL |
 | `FRONTEND_URL` | In production (default in dev/test) | Absolute `http`/`https` URL | Allowed frontend origin / links |
-| `DATABASE_URL` | No - future | `mongodb://` or `mongodb+srv://` when provided | MongoDB connection (not used yet) |
+| `MONGODB_URI` | No - future | `mongodb://` or `mongodb+srv://` when provided | MongoDB connection (not used yet) |
+| `MONGODB_DB_NAME` | No - future; required when `MONGODB_URI` is set | 1-64 letters, numbers, underscores, or hyphens | Database name (not used yet) |
 | `BETTER_AUTH_SECRET` | No - future | At least 32 characters when provided | Better Auth signing secret |
 | `BETTER_AUTH_URL` | No - future | Absolute `http`/`https` URL when provided | Better Auth base URL |
 
@@ -69,7 +70,7 @@ Other variables in `.env.example` (object storage, notifications, policies, rate
 | `npm run build` | `tsc -p tsconfig.build.json` | Emits to `dist/` |
 | `npm start` | `node --env-file-if-exists=.env dist/server.js` | Requires a build |
 | `npm run typecheck` | `tsc --noEmit` | |
-| `npm test` | Placeholder | No test framework is installed yet (Vitest is not approved/installed) |
+| `npm test` | `node --test tests/mongo-client.test.ts` | MongoDB client tests via Node's built-in runner (Vitest is not installed) |
 
 ## Health check
 - `GET /api/health` -> `200 {"status":"ok"}`

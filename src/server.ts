@@ -1,17 +1,66 @@
 import app from "./app.ts";
 import { env } from "./config/env.ts";
+import { closeDb, connectDb, isMongoConfigured, pingDb } from "./database/mongo-client.ts";
 import { logger } from "./lib/logger.ts";
 
-const server = app.listen(env.port, () => {
-  logger.info("API listening", { port: env.port, environment: env.nodeEnv });
-});
+const SHUTDOWN_TIMEOUT_MS = 10_000;
 
-function shutdown(signal: string): void {
-  logger.info("Shutting down", { signal });
-  server.close(() => {
-    process.exit(0);
+async function start(): Promise<void> {
+  if (isMongoConfigured()) {
+    await connectDb();
+
+    if (!(await pingDb())) {
+      throw new Error("MongoDB readiness check failed.");
+    }
+
+    logger.info("MongoDB readiness check passed");
+  } else {
+    logger.warn("MongoDB is not configured; starting without a database connection");
+  }
+
+  const server = app.listen(env.port, () => {
+    logger.info("API listening", { port: env.port, environment: env.nodeEnv });
+  });
+
+  let shuttingDown = false;
+
+  async function shutdown(signal: string): Promise<void> {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    logger.info("Shutting down", { signal });
+
+    const timeout = setTimeout(() => {
+      logger.error("Shutdown timed out");
+      process.exit(1);
+    }, SHUTDOWN_TIMEOUT_MS);
+    timeout.unref();
+
+    server.close(() => {
+      void (async () => {
+        try {
+          await closeDb();
+          clearTimeout(timeout);
+          logger.info("Shutdown complete");
+          process.exit(0);
+        } catch {
+          logger.error("Shutdown cleanup failed");
+          process.exit(1);
+        }
+      })();
+    });
+  }
+
+  process.on("SIGINT", () => {
+    void shutdown("SIGINT");
+  });
+  process.on("SIGTERM", () => {
+    void shutdown("SIGTERM");
   });
 }
 
-process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("SIGTERM", () => shutdown("SIGTERM"));
+start().catch((error: unknown) => {
+  logger.error("Failed to start API", { error: error instanceof Error ? error.name : "unknown" });
+  process.exit(1);
+});
