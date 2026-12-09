@@ -4,9 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "tsx watch src/api/server.ts",
+    "dev": "node --env-file-if-exists=.env --watch src/server.ts",
     "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/api/server.js",
+    "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
@@ -15,6 +15,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "better-auth": "^1.7.30",
     "express": "^5.3.0"
   },
   "devDependencies": {
