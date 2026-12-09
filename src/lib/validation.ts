@@ -19,3 +19,33 @@ export function parseObjectId(value: unknown, field = "id"): ObjectId {
 
   return new ObjectId(value);
 }
+
+export function parseOptionalObjectId(value: unknown, field = "id"): ObjectId | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  return parseObjectId(value, field);
+}
+
+export function parseOptionalString(
+  value: unknown,
+  field: string,
+  minLength = 1,
+  maxLength = 200
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value !== "string") {
+    throw new ValidationError(`${field} must be a string.`);
+  }
+
+  const trimmed = value.trim();
+  if (trimmed.length < minLength || trimmed.length > maxLength) {
+    throw new ValidationError(`${field} must be between ${minLength} and ${maxLength} characters.`);
+  }
+
+  return trimmed;
+}
