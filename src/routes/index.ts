@@ -3,7 +3,7 @@ import { bookingRouter } from "../modules/booking/routes.ts";
 import { clinicsRouter } from "../modules/clinics/clinics.routes.ts";
 import { specialtiesRouter } from "../modules/directory/directory.routes.ts";
 import { doctorsRouter } from "../modules/doctors/doctors.routes.ts";
-import { identityRouter } from "../modules/identity/routes.ts";
+import { identityRouter } from "../modules/identity/identity.routes.ts";
 import { notificationsRouter } from "../modules/notifications/routes.ts";
 import { operationsRouter } from "../modules/operations/routes.ts";
 import { patientsRouter } from "../modules/patients/routes.ts";

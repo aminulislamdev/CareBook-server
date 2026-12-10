@@ -6,7 +6,12 @@ import { logger } from "../lib/logger.ts";
  * Single error boundary. Converts known application errors and unknown
  * failures into the documented problem-details contract.
  */
-export function errorHandler(error: unknown, req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(error: unknown, req: Request, res: Response, next: NextFunction): void {
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+
   const traceId = req.requestId ?? "unknown";
 
   if (error instanceof AppError) {

@@ -1,4 +1,5 @@
 import express from "express";
+import { getAuthHandler } from "./lib/auth.ts";
 import { errorHandler } from "./middleware/error-handler.ts";
 import { notFoundHandler } from "./middleware/not-found.ts";
 import { requestId } from "./middleware/request-id.ts";
@@ -11,6 +12,12 @@ export function createApp() {
   app.disable("x-powered-by");
   app.use(express.json({ limit: "1mb" }));
   app.use(requestId);
+
+  // Better Auth owns its own endpoints under /api/auth.
+  app.all("/api/auth/*splat", async (req, res) => {
+    const handler = await getAuthHandler();
+    await handler(req, res);
+  });
 
   app.get("/", (_req, res) => {
     res.status(200).json({ service: "forcarebook-api", status: "ok" });
