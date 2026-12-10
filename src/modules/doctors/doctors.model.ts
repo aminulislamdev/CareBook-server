@@ -300,3 +300,170 @@ export const doctorSearchRepository: DoctorSearchRepository = {
     };
   }
 };
+
+export type AvailabilityDoctor = {
+  _id: ObjectId;
+  defaultBookingMode: "instant" | "approval";
+  independentPractice: IndependentPractice | null;
+};
+
+export type AvailabilityLocation = {
+  locationKey: string;
+  name: string;
+  clinicId: ObjectId | null;
+};
+
+export type AvailabilityRuleDocument = {
+  _id: ObjectId;
+  doctorId: ObjectId;
+  locationKey: string;
+  weekday: number;
+  startTime: string;
+  endTime: string;
+  slotDurationMinutes: number;
+  bufferMinutes: number;
+  bookingMode: "instant" | "approval" | "inherit";
+  active: boolean;
+};
+
+export type BlockedDateDocument = {
+  _id: ObjectId;
+  doctorId: ObjectId;
+  startAt: Date;
+  endAt: Date;
+};
+
+type SlotKeyRow = { _id: string };
+
+export type AvailabilityRepository = {
+  findAvailableDoctor(doctorId: ObjectId): Promise<AvailabilityDoctor | null>;
+  listLocations(doctorId: ObjectId, clinicId?: ObjectId): Promise<AvailabilityLocation[]>;
+  listRules(doctorId: ObjectId, weekdays: number[]): Promise<AvailabilityRuleDocument[]>;
+  listBlocks(doctorId: ObjectId, startAt: Date, endAt: Date): Promise<BlockedDateDocument[]>;
+  listReservedSlotKeys(doctorId: ObjectId, startAt: Date, endAt: Date): Promise<string[]>;
+};
+
+export const availabilityRepository: AvailabilityRepository = {
+  async findAvailableDoctor(doctorId) {
+    const db = await getDb();
+    const account = await db
+      .collection("user")
+      .findOne({ _id: doctorId, role: "doctor", status: "active" }, { projection: { _id: 1 } });
+
+    if (account === null) {
+      return null;
+    }
+
+    const profile = await db
+      .collection<DoctorProfileDocument>("doctorProfiles")
+      .findOne(
+        { _id: doctorId, verificationStatus: "verified" },
+        { projection: { defaultBookingMode: 1, independentPractice: 1 } }
+      );
+
+    if (profile === null) {
+      return null;
+    }
+
+    return {
+      _id: profile._id,
+      defaultBookingMode: profile.defaultBookingMode,
+      independentPractice: profile.independentPractice
+    };
+  },
+
+  async listLocations(doctorId, clinicId) {
+    const db = await getDb();
+    const membershipFilter =
+      clinicId === undefined
+        ? { userId: doctorId, status: "active" as const }
+        : { userId: doctorId, status: "active" as const, clinicId };
+
+    const memberships = await db
+      .collection<ClinicJoinRow>("clinicMemberships")
+      .find(membershipFilter, { projection: { clinicId: 1 } })
+      .toArray();
+
+    const clinics =
+      memberships.length === 0
+        ? []
+        : await db
+            .collection("clinics")
+            .find(
+              { _id: { $in: memberships.map((membership) => membership.clinicId) }, status: "active" },
+              { projection: { name: 1 } }
+            )
+            .toArray();
+
+    const locations: AvailabilityLocation[] = clinics.map((clinic) => ({
+      locationKey: `clinic:${String(clinic._id)}`,
+      name: String(clinic.name),
+      clinicId: clinic._id as ObjectId
+    }));
+
+    if (clinicId === undefined) {
+      const profile = await db
+        .collection<DoctorProfileDocument>("doctorProfiles")
+        .findOne(
+          { _id: doctorId, verificationStatus: "verified" },
+          { projection: { independentPractice: 1 } }
+        );
+
+      if (profile?.independentPractice?.active === true) {
+        locations.push({
+          locationKey: `independent:${doctorId.toHexString()}`,
+          name: profile.independentPractice.name,
+          clinicId: null
+        });
+      }
+    }
+
+    return locations;
+  },
+
+  async listRules(doctorId, weekdays) {
+    const db = await getDb();
+    return db
+      .collection<AvailabilityRuleDocument>("doctorAvailability")
+      .find(
+        { doctorId, active: true, weekday: { $in: weekdays } },
+        {
+          projection: {
+            locationKey: 1,
+            weekday: 1,
+            startTime: 1,
+            endTime: 1,
+            slotDurationMinutes: 1,
+            bufferMinutes: 1,
+            bookingMode: 1,
+            active: 1
+          }
+        }
+      )
+      .toArray();
+  },
+
+  async listBlocks(doctorId, startAt, endAt) {
+    const db = await getDb();
+    return db
+      .collection<BlockedDateDocument>("blockedDates")
+      .find(
+        { doctorId, startAt: { $lt: endAt }, endAt: { $gt: startAt } },
+        { projection: { startAt: 1, endAt: 1 } }
+      )
+      .toArray();
+  },
+
+  async listReservedSlotKeys(doctorId, startAt, endAt) {
+    const db = await getDb();
+    const rows = await db
+      .collection<SlotKeyRow>("slotReservations")
+      .find(
+        { doctorId, startAt: { $lt: endAt }, endAt: { $gt: startAt } },
+        { projection: { _id: 1 } }
+      )
+      .toArray();
+
+    return rows.map((row) => row._id);
+  }
+};

@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ObjectId } from "mongodb";
+import { dhakaDateTimeToUtc } from "../src/lib/datetime.ts";
 import type {
+  AvailabilityRepository,
   DoctorProfileDocument,
   DoctorPublicRepository,
   DoctorSearchParams,
   DoctorSearchRepository,
   DoctorSummaryRow
 } from "../src/modules/doctors/doctors.model.ts";
-import { getPublicDoctor, searchDoctors } from "../src/modules/doctors/doctors.service.ts";
+import {
+  getDoctorAvailability,
+  getPublicDoctor,
+  searchDoctors
+} from "../src/modules/doctors/doctors.service.ts";
 
 const doctorId = new ObjectId();
 const specialtyId = new ObjectId();
@@ -48,6 +54,48 @@ function createSearchRepository(
 ): DoctorSearchRepository {
   return {
     search: async () => ({ items: [summaryRow], total: 1 }),
+    ...overrides
+  };
+}
+
+function futureWeekday(weekday: number): string {
+  const date = new Date();
+  date.setUTCHours(0, 0, 0, 0);
+  do {
+    date.setUTCDate(date.getUTCDate() + 1);
+  } while (date.getUTCDay() !== weekday);
+  return date.toISOString().slice(0, 10);
+}
+
+const availabilityDate = futureWeekday(1);
+const locationKey = `clinic:${clinicId.toHexString()}`;
+
+function createAvailabilityRepository(
+  overrides: Partial<AvailabilityRepository> = {}
+): AvailabilityRepository {
+  return {
+    findAvailableDoctor: async () => ({
+      _id: doctorId,
+      defaultBookingMode: "approval",
+      independentPractice: null
+    }),
+    listLocations: async () => [{ locationKey, name: "Care Clinic", clinicId }],
+    listRules: async () => [
+      {
+        _id: new ObjectId(),
+        doctorId,
+        locationKey,
+        weekday: 1,
+        startTime: "09:00",
+        endTime: "10:00",
+        slotDurationMinutes: 20,
+        bufferMinutes: 0,
+        bookingMode: "inherit",
+        active: true
+      }
+    ],
+    listBlocks: async () => [],
+    listReservedSlotKeys: async () => [],
     ...overrides
   };
 }
@@ -130,5 +178,90 @@ test("rejects an invalid specialty id", async () => {
   await assert.rejects(
     () => searchDoctors({ specialtyId: "123" }, createSearchRepository()),
     /specialtyId must be/
+  );
+});
+
+test("derives bookable slots from availability rules", async () => {
+  const result = await getDoctorAvailability(
+    doctorId.toHexString(),
+    { from: availabilityDate, to: availabilityDate },
+    createAvailabilityRepository()
+  );
+
+  assert.equal(result.data.length, 3);
+  assert.equal(result.data[0]?.startAt, dhakaDateTimeToUtc(availabilityDate, "09:00").toISOString());
+  assert.equal(result.data[0]?.clinicId, clinicId.toHexString());
+  assert.equal(result.data[0]?.locationName, "Care Clinic");
+  assert.equal(result.data[0]?.bookingMode, "approval");
+});
+
+test("excludes slots that are already reserved", async () => {
+  const start = dhakaDateTimeToUtc(availabilityDate, "09:00");
+  const end = new Date(start.getTime() + 20 * 60_000);
+  const reservedKey = `${doctorId.toHexString()}:${start.toISOString()}/${end.toISOString()}`;
+
+  const result = await getDoctorAvailability(
+    doctorId.toHexString(),
+    { from: availabilityDate, to: availabilityDate },
+    createAvailabilityRepository({ listReservedSlotKeys: async () => [reservedKey] })
+  );
+
+  assert.equal(result.data.length, 2);
+  assert.ok(!result.data.some((slot) => slot.startAt === start.toISOString()));
+});
+
+test("excludes slots overlapping a blocked period", async () => {
+  const result = await getDoctorAvailability(
+    doctorId.toHexString(),
+    { from: availabilityDate, to: availabilityDate },
+    createAvailabilityRepository({
+      listBlocks: async () => [
+        {
+          _id: new ObjectId(),
+          doctorId,
+          startAt: dhakaDateTimeToUtc(availabilityDate, "09:10"),
+          endAt: dhakaDateTimeToUtc(availabilityDate, "09:30")
+        }
+      ]
+    })
+  );
+
+  assert.equal(result.data.length, 1);
+  assert.equal(result.data[0]?.startAt, dhakaDateTimeToUtc(availabilityDate, "09:40").toISOString());
+});
+
+test("rejects an availability range longer than 31 days", async () => {
+  await assert.rejects(
+    () =>
+      getDoctorAvailability(
+        doctorId.toHexString(),
+        { from: "2027-01-01", to: "2027-02-15" },
+        createAvailabilityRepository()
+      ),
+    /at most 31 days/
+  );
+});
+
+test("rejects an inverted date range", async () => {
+  await assert.rejects(
+    () =>
+      getDoctorAvailability(
+        doctorId.toHexString(),
+        { from: "2027-01-10", to: "2027-01-01" },
+        createAvailabilityRepository()
+      ),
+    /to must be on or after from/
+  );
+});
+
+test("returns not found when the doctor is not available", async () => {
+  await assert.rejects(
+    () =>
+      getDoctorAvailability(
+        doctorId.toHexString(),
+        { from: availabilityDate, to: availabilityDate },
+        createAvailabilityRepository({ findAvailableDoctor: async () => null })
+      ),
+    /Doctor not found/
   );
 });
