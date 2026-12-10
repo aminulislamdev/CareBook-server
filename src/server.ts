@@ -40,6 +40,11 @@ async function start(): Promise<void> {
     server.close(() => {
       void (async () => {
         try {
+          // TODO(shutdown): Better Auth's Mongo adapter builds field-level
+          // indexes fire-and-forget and exposes no readiness signal, so an
+          // immediate close can log MongoClientClosedError for pending index
+          // builds. No data is corrupted; indexes are retried on next startup.
+          // See WORKFLOW.md section 11 (known issue).
           await closeDb();
           clearTimeout(timeout);
           logger.info("Shutdown complete");
