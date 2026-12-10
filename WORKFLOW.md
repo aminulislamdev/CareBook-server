@@ -160,21 +160,30 @@ After completing each API:
 
 Maintain the following section in this file.
 
+### Open Incidents
+
+- `src/database/mongo-client.ts` was changed outside this workflow to read `process.env.MONGODB_URI` / `MONGODB_DB_NAME` directly instead of the validated `env` module. `dotenv` was also added to `package.json` / `package-lock.json` but is not imported anywhere.
+- **Status:** Open - reported, not committed, not reverted. The external files are stashed as `stash@{0}` ("external dotenv changes - not mine") and await the owner's decision. **Do not commit them.**
+
+### Working Mode
+
+- **Frontend-first mode:** APIs built on demand; pause, implement one endpoint, commit, resume frontend.
+
 ### Current Development Status
 
-- **Current module:** Public directory reads (specialties, clinics, doctors) - complete
-- **Last completed API:** `GET /api/v1/specialties`, `GET /api/v1/specialties/{slug}`, `GET /api/v1/clinics`, `GET /api/v1/clinics/{slug}`, `GET /api/v1/doctors/{doctorId}`, `GET /api/v1/doctors`, `GET /api/v1/doctors/{doctorId}/availability`
-- **Last commit:** `43d5d23 feat(doctors): add public doctor availability API`
+- **Current module:** Auth foundation (T1 and T2 complete)
+- **Last completed API:** `GET /api/v1/specialties`, `GET /api/v1/specialties/{slug}`, `GET /api/v1/clinics`, `GET /api/v1/clinics/{slug}`, `GET /api/v1/doctors/{doctorId}`, `GET /api/v1/doctors`, `GET /api/v1/doctors/{doctorId}/availability`, `GET /api/v1/auth/me`
+- **Last commit:** `2a0a701 feat(auth): add reusable authenticate middleware`
 - **Current API:** None
-- **Next API:** Blocked - no public API remains; Better Auth integration and RBAC are required before the 63 protected endpoints
-- **Overall module progress:** 7 of 74 documented endpoints implemented and committed; all documented public read APIs complete
-- **Pending issues:** Better Auth integration, RBAC/admin guard, uncommitted external changes (`mongo-client.ts`, `dotenv`), Next.js client initialization, approved test tooling (Vitest)
+- **Next API:** T3 - `authorize(role)` + `clinicScope`, then the protected APIs
+- **Overall module progress:** 8 of 74 documented endpoints implemented and committed; all public read APIs plus `/auth/me` complete
+- **Pending issues:** T3 authorize/clinicScope, 63 protected endpoints, `user_profiles.phone` implementation, Next.js client initialization, approved test tooling (Vitest)
 
 ### API Completion Checklist
 
 | API | Implementation | Review | Testing | Commit |
 |---|---|---|---|---|
-| GET | Public GETs complete | Latest commit pending review | Passing - 26 pass, 1 skipped | 7 committed |
+| GET | Public GETs + `/auth/me` complete | Latest commit pending review | Passing - 34 pass, 1 skipped | 8 committed |
 | POST | Pending | Pending | Pending | Pending |
 | UPDATE | Pending | Pending | Pending | Pending |
 | DELETE | Pending | Pending | Pending | Pending |
@@ -197,7 +206,7 @@ Your priority is code quality and correctness, not development speed.
 
 ## 11. Auth Integration Plan
 
-**Status:** T1 implemented (uncommitted) - identity decision recorded.
+**Status:** T1 and T2 implemented and committed - identity decision recorded.
 
 ### Recorded decisions
 
@@ -226,11 +235,6 @@ Your priority is code quality and correctness, not development speed.
 ### Blockers
 
 - **63 protected endpoints** wait on T1-T3.
-
-### Open incident
-
-- `src/database/mongo-client.ts` was changed outside this workflow to read `process.env.MONGODB_URI` / `MONGODB_DB_NAME` directly instead of the validated `env` module. `dotenv` was also added to `package.json` / `package-lock.json` but is not imported anywhere.
-- **Status:** Open - reported, not committed, not reverted; awaiting owner decision.
 
 ### Known issue - shutdown index race
 
