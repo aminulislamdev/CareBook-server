@@ -3,14 +3,13 @@ declare global {
     interface Request {
       /** Correlation ID set by the request-id middleware. */
       requestId?: string;
-      /**
-       * Authenticated principal. Populated only by the authentication
-       * middleware once Better Auth integration is implemented (UD-03).
-       */
+      /** Authenticated principal, set only by the authenticate middleware. */
       user?: {
         id: string;
         role: "patient" | "doctor" | "clinic" | "admin";
-        status: string;
+        status: "pending" | "active" | "suspended" | "deactivated";
+        clinicId: string | null;
+        verificationState: "not_submitted" | "pending" | "verified" | "rejected" | "revoked";
       };
     }
   }
