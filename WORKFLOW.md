@@ -171,13 +171,13 @@ Maintain the following section in this file.
 
 ### Current Development Status
 
-- **Current module:** Auth foundation (T1 and T2 complete)
-- **Last completed API:** `GET /api/v1/specialties`, `GET /api/v1/specialties/{slug}`, `GET /api/v1/clinics`, `GET /api/v1/clinics/{slug}`, `GET /api/v1/doctors/{doctorId}`, `GET /api/v1/doctors`, `GET /api/v1/doctors/{doctorId}/availability`, `GET /api/v1/auth/me`
-- **Last commit:** `2a0a701 feat(auth): add reusable authenticate middleware`
-- **Current API:** None
-- **Next API:** T3 - `authorize(role)` + `clinicScope`, then the protected APIs
-- **Overall module progress:** 8 of 74 documented endpoints implemented and committed; all public read APIs plus `/auth/me` complete
-- **Pending issues:** T3 authorize/clinicScope, 63 protected endpoints, `user_profiles.phone` implementation, Next.js client initialization, approved test tooling (Vitest)
+- **Current module:** Doctor module
+- **Last completed API:** `GET /api/v1/specialties`, `GET /api/v1/specialties/{slug}`, `GET /api/v1/clinics`, `GET /api/v1/clinics/{slug}`, `GET /api/v1/doctors/{doctorId}`, `GET /api/v1/doctors`, `GET /api/v1/doctors/{doctorId}/availability`, `GET /api/v1/auth/me`, `PATCH /api/v1/doctors/me`
+- **Last commit:** `94e092c feat(doctors): implement update doctor profile API`
+- **Current API:** `GET /api/v1/doctors/me` - implementing
+- **Next API:** `GET /api/v1/doctors/me/specialties`
+- **Overall module progress:** 9 of 74 documented endpoints implemented and committed (8 committed + 1 in progress)
+- **Pending issues:** T3 authorize/clinicScope, 63 protected endpoints, `user_profiles.phone` implementation, Next.js client initialization, approved test tooling (Vitest), doctor verification/upload APIs blocked by storage
 
 ### API Completion Checklist
 

@@ -1,3 +1,4 @@
+import type { ObjectId } from "mongodb";
 import {
   addDaysToDateKey,
   dhakaDateTimeToUtc,
@@ -26,6 +27,7 @@ import {
   availabilityRepository,
   doctorPublicRepository,
   doctorSearchRepository,
+  doctorSelfRepository,
   doctorUpdateRepository,
   type AvailabilityRepository,
   type DoctorClinicView,
@@ -520,4 +522,41 @@ export async function updateMyDoctorProfile(
   }
 
   return { data: toProfileDto(result.profile), meta: {} };
+}
+
+export type DoctorSelfDependencies = {
+  findProfile?: (doctorId: ObjectId) => Promise<DoctorProfileDocument | null>;
+  listSpecialties?: (doctorId: ObjectId) => Promise<DoctorSpecialtyView[]>;
+};
+
+export async function getMyDoctorProfile(
+  user: AuthenticatedUser | undefined,
+  dependencies: DoctorSelfDependencies = {}
+) {
+  if (user === undefined) {
+    throw new UnauthorizedError();
+  }
+
+  if (user.role !== "doctor") {
+    throw new ForbiddenError("Only doctors can access this profile.");
+  }
+
+  const doctorId = parseObjectId(user.id, "doctorId");
+  const profile = await (dependencies.findProfile ?? doctorSelfRepository.findById)(doctorId);
+
+  if (profile === null) {
+    throw new NotFoundError("Doctor profile not found.");
+  }
+
+  const specialties = await (
+    dependencies.listSpecialties ?? doctorPublicRepository.listSpecialties
+  )(doctorId);
+
+  return {
+    data: {
+      ...toProfileDto(profile),
+      specialties: specialties.map(toSpecialtyDto)
+    },
+    meta: {}
+  };
 }

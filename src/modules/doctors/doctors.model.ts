@@ -510,3 +510,14 @@ export const doctorUpdateRepository: DoctorUpdateRepository = {
     return exists === null ? { status: "not_found" } : { status: "conflict" };
   }
 };
+
+export type DoctorSelfRepository = {
+  findById(doctorId: ObjectId): Promise<DoctorProfileDocument | null>;
+};
+
+export const doctorSelfRepository: DoctorSelfRepository = {
+  async findById(doctorId) {
+    const collection = await doctorProfilesCollection();
+    return collection.findOne({ _id: doctorId });
+  }
+};
