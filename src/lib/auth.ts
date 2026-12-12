@@ -1,6 +1,7 @@
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { betterAuth } from "better-auth";
 import { toNodeHandler } from "better-auth/node";
+import { jwt } from "better-auth/plugins/jwt";
 import { env } from "../config/env.ts";
 import { connectDb, getDb } from "../database/mongo-client.ts";
 
@@ -29,7 +30,8 @@ async function createAuth() {
     session: {
       expiresIn: SESSION_POLICY.absoluteSeconds,
       updateAge: SESSION_POLICY.updateAgeSeconds
-    }
+    },
+    plugins: [jwt()]
   });
 }
 
