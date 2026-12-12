@@ -496,6 +496,11 @@ function toProfileDto(profile: DoctorProfileDocument) {
     defaultBookingMode: profile.defaultBookingMode,
     consultationFeeMinor: profile.consultationFeeMinor,
     verificationStatus: profile.verificationStatus,
+    ...(profile.verificationStatus === "rejected"
+      ? { rejectionReason: profile.rejectionReason }
+      : {}),
+    createdAt: profile.createdAt.toISOString(),
+    updatedAt: profile.updatedAt.toISOString(),
     revision: profile.revision
   };
 }

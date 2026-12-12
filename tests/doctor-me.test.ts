@@ -49,6 +49,28 @@ test("returns the doctor's own profile with specialties", async () => {
   assert.equal(result.data.id, doctorId.toHexString());
   assert.equal(result.data.verificationStatus, "pending");
   assert.equal(result.data.specialties[0]?.name, "Cardiology");
+  assert.equal(result.data.createdAt, "2026-01-01T00:00:00.000Z");
+  assert.equal(result.data.updatedAt, "2026-01-01T00:00:00.000Z");
+});
+
+test("includes rejectionReason only when verification was rejected", async () => {
+  const rejected = await getMyDoctorProfile(doctorUser, {
+    findProfile: async () =>
+      createProfile({
+        verificationStatus: "rejected",
+        rejectionReason: "Document unreadable"
+      }),
+    listSpecialties: async () => []
+  });
+
+  assert.equal(rejected.data.rejectionReason, "Document unreadable");
+
+  const pending = await getMyDoctorProfile(doctorUser, {
+    findProfile: async () => createProfile({ verificationStatus: "pending" }),
+    listSpecialties: async () => []
+  });
+
+  assert.equal("rejectionReason" in pending.data, false);
 });
 
 test("rejects a non-doctor role", async () => {

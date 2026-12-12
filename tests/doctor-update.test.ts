@@ -59,12 +59,20 @@ test("updates the doctor's own profile and returns the new revision", async () =
     { displayName: "Dr. New Name", revision: 1 },
     createRepository({
       status: "updated",
-      profile: createProfile({ displayName: "Dr. New Name", revision: 2 })
+      profile: createProfile({
+        displayName: "Dr. New Name",
+        revision: 2,
+        verificationStatus: "rejected",
+        rejectionReason: "Document unreadable"
+      })
     })
   );
 
   assert.equal(result.data.displayName, "Dr. New Name");
   assert.equal(result.data.revision, 2);
+  assert.equal(result.data.rejectionReason, "Document unreadable");
+  assert.equal(result.data.createdAt, "2026-01-01T00:00:00.000Z");
+  assert.equal(result.data.updatedAt, "2026-01-01T00:00:00.000Z");
 });
 
 test("rejects a stale revision with REVISION_CONFLICT", async () => {
