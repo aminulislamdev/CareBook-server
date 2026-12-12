@@ -29,10 +29,12 @@ export type DoctorProfileDocument = {
   qualifications: Qualification[];
   independentPractice: IndependentPractice | null;
   defaultBookingMode: "instant" | "approval";
+  consultationFeeMinor: number | null;
   verificationStatus: "not_submitted" | "pending" | "verified" | "rejected" | "revoked";
   profileImageKey: string | null;
   createdAt: Date;
   updatedAt: Date;
+  revision: number;
 };
 
 export type DoctorSpecialtyView = {
@@ -465,5 +467,46 @@ export const availabilityRepository: AvailabilityRepository = {
       .toArray();
 
     return rows.map((row) => row._id);
+  }
+};
+
+export type DoctorProfileUpdate = {
+  displayName?: string;
+  bio?: string;
+  qualifications?: Qualification[];
+  independentPractice?: IndependentPractice | null;
+  defaultBookingMode?: "instant" | "approval";
+  consultationFeeMinor?: number;
+};
+
+export type DoctorUpdateResult =
+  | { status: "updated"; profile: DoctorProfileDocument }
+  | { status: "conflict" }
+  | { status: "not_found" };
+
+export type DoctorUpdateRepository = {
+  updateProfile(
+    doctorId: ObjectId,
+    update: DoctorProfileUpdate,
+    revision: number
+  ): Promise<DoctorUpdateResult>;
+};
+
+export const doctorUpdateRepository: DoctorUpdateRepository = {
+  async updateProfile(doctorId, update, revision) {
+    const collection = await doctorProfilesCollection();
+
+    const updated = await collection.findOneAndUpdate(
+      { _id: doctorId, revision },
+      { $set: { ...update, updatedAt: new Date() }, $inc: { revision: 1 } },
+      { returnDocument: "after" }
+    );
+
+    if (updated !== null) {
+      return { status: "updated", profile: updated };
+    }
+
+    const exists = await collection.findOne({ _id: doctorId }, { projection: { _id: 1 } });
+    return exists === null ? { status: "not_found" } : { status: "conflict" };
   }
 };

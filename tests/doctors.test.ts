@@ -27,10 +27,12 @@ const profile: DoctorProfileDocument = {
   qualifications: [{ degree: "MBBS", institution: null, year: null }],
   independentPractice: null,
   defaultBookingMode: "approval",
+  consultationFeeMinor: null,
   verificationStatus: "verified",
   profileImageKey: null,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
-  updatedAt: new Date("2026-01-01T00:00:00.000Z")
+  updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+  revision: 1
 };
 
 const summaryRow: DoctorSummaryRow = {

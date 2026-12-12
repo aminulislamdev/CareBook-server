@@ -8,24 +8,36 @@ import {
   timeToMinutes,
   weekdayOfDateKey
 } from "../../lib/datetime.ts";
-import { NotFoundError, ValidationError } from "../../lib/errors.ts";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError
+} from "../../lib/errors.ts";
 import { pageMeta, parsePagination } from "../../lib/pagination.ts";
 import {
   parseObjectId,
   parseOptionalObjectId,
   parseOptionalString
 } from "../../lib/validation.ts";
+import type { AuthenticatedUser } from "../../middleware/authenticate.ts";
 import {
   availabilityRepository,
   doctorPublicRepository,
   doctorSearchRepository,
+  doctorUpdateRepository,
   type AvailabilityRepository,
   type DoctorClinicView,
   type DoctorProfileDocument,
+  type DoctorProfileUpdate,
   type DoctorPublicRepository,
   type DoctorSearchRepository,
   type DoctorSpecialtyView,
-  type DoctorSummaryRow
+  type DoctorSummaryRow,
+  type DoctorUpdateRepository,
+  type IndependentPractice,
+  type Qualification
 } from "./doctors.model.ts";
 
 export type DoctorPublicDto = {
@@ -267,4 +279,245 @@ export async function getDoctorAvailability(
   );
 
   return { data, meta: {} };
+}
+
+const UPDATE_FIELDS = new Set([
+  "displayName",
+  "bio",
+  "qualifications",
+  "independentPractice",
+  "defaultBookingMode",
+  "consultationFeeMinor",
+  "revision"
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseRevision(value: unknown): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+    throw new ValidationError("revision must be an integer greater than or equal to 1.");
+  }
+
+  return value;
+}
+
+function requiredString(value: unknown, field: string, maxLength: number): string {
+  const parsed = parseOptionalString(value, field, 1, maxLength);
+  if (parsed === undefined) {
+    throw new ValidationError(`${field} is required.`);
+  }
+
+  return parsed;
+}
+
+function parseNullableString(value: unknown, field: string, maxLength: number): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  if (typeof value !== "string") {
+    throw new ValidationError(`${field} must be a string or null.`);
+  }
+
+  const trimmed = value.trim();
+  if (trimmed.length > maxLength) {
+    throw new ValidationError(`${field} must be at most ${maxLength} characters.`);
+  }
+
+  return trimmed;
+}
+
+function parseQualifications(value: unknown): Qualification[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (!Array.isArray(value)) {
+    throw new ValidationError("qualifications must be an array.");
+  }
+
+  if (value.length > 20) {
+    throw new ValidationError("qualifications must contain at most 20 items.");
+  }
+
+  return value.map((item, index) => {
+    if (!isRecord(item)) {
+      throw new ValidationError(`qualifications[${index}] must be an object.`);
+    }
+
+    const degree = parseOptionalString(item.degree, `qualifications[${index}].degree`, 1, 120);
+    if (degree === undefined) {
+      throw new ValidationError(`qualifications[${index}].degree is required.`);
+    }
+
+    const institution = parseNullableString(
+      item.institution,
+      `qualifications[${index}].institution`,
+      160
+    );
+
+    let year: number | null = null;
+    if (item.year !== undefined && item.year !== null) {
+      if (
+        typeof item.year !== "number" ||
+        !Number.isInteger(item.year) ||
+        item.year < 1950 ||
+        item.year > 2100
+      ) {
+        throw new ValidationError(`qualifications[${index}].year is invalid.`);
+      }
+      year = item.year;
+    }
+
+    return { degree, institution, year };
+  });
+}
+
+function parseIndependentPractice(value: unknown): IndependentPractice | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (value === null) {
+    return null;
+  }
+
+  if (!isRecord(value)) {
+    throw new ValidationError("independentPractice must be an object or null.");
+  }
+
+  if (!isRecord(value.address)) {
+    throw new ValidationError("independentPractice.address is required.");
+  }
+
+  const address = {
+    line1: requiredString(value.address.line1, "independentPractice.address.line1", 160),
+    area: requiredString(value.address.area, "independentPractice.address.area", 120),
+    city: requiredString(value.address.city, "independentPractice.address.city", 120),
+    district: requiredString(value.address.district, "independentPractice.address.district", 120),
+    postalCode: parseNullableString(
+      value.address.postalCode,
+      "independentPractice.address.postalCode",
+      20
+    )
+  };
+
+  const active = value.active === undefined ? true : value.active;
+  if (typeof active !== "boolean") {
+    throw new ValidationError("independentPractice.active must be a boolean.");
+  }
+
+  return {
+    name: requiredString(value.name, "independentPractice.name", 160),
+    address,
+    contactPhone: requiredString(value.contactPhone, "independentPractice.contactPhone", 30),
+    active
+  };
+}
+
+function parseDoctorUpdate(body: unknown): { revision: number; update: DoctorProfileUpdate } {
+  if (!isRecord(body)) {
+    throw new ValidationError("Request body must be a JSON object.");
+  }
+
+  for (const key of Object.keys(body)) {
+    if (!UPDATE_FIELDS.has(key)) {
+      throw new ValidationError(`Unknown field: ${key}.`);
+    }
+  }
+
+  const revision = parseRevision(body.revision);
+  const update: DoctorProfileUpdate = {};
+
+  const displayName = parseOptionalString(body.displayName, "displayName", 2, 120);
+  if (displayName !== undefined) {
+    update.displayName = displayName;
+  }
+
+  const bio = parseOptionalString(body.bio, "bio", 0, 2000);
+  if (bio !== undefined) {
+    update.bio = bio;
+  }
+
+  const qualifications = parseQualifications(body.qualifications);
+  if (qualifications !== undefined) {
+    update.qualifications = qualifications;
+  }
+
+  const independentPractice = parseIndependentPractice(body.independentPractice);
+  if (independentPractice !== undefined) {
+    update.independentPractice = independentPractice;
+  }
+
+  if (body.defaultBookingMode !== undefined) {
+    if (body.defaultBookingMode !== "instant" && body.defaultBookingMode !== "approval") {
+      throw new ValidationError("defaultBookingMode must be instant or approval.");
+    }
+    update.defaultBookingMode = body.defaultBookingMode;
+  }
+
+  if (body.consultationFeeMinor !== undefined) {
+    if (
+      typeof body.consultationFeeMinor !== "number" ||
+      !Number.isInteger(body.consultationFeeMinor) ||
+      body.consultationFeeMinor < 0
+    ) {
+      throw new ValidationError("consultationFeeMinor must be a non-negative integer.");
+    }
+    update.consultationFeeMinor = body.consultationFeeMinor;
+  }
+
+  if (Object.keys(update).length === 0) {
+    throw new ValidationError("Provide at least one field to update.");
+  }
+
+  return { revision, update };
+}
+
+function toProfileDto(profile: DoctorProfileDocument) {
+  return {
+    id: profile._id.toHexString(),
+    displayName: profile.displayName,
+    bio: profile.bio,
+    qualifications: profile.qualifications,
+    independentPractice: profile.independentPractice,
+    defaultBookingMode: profile.defaultBookingMode,
+    consultationFeeMinor: profile.consultationFeeMinor,
+    verificationStatus: profile.verificationStatus,
+    revision: profile.revision
+  };
+}
+
+export async function updateMyDoctorProfile(
+  user: AuthenticatedUser | undefined,
+  body: unknown,
+  repository: DoctorUpdateRepository = doctorUpdateRepository
+) {
+  if (user === undefined) {
+    throw new UnauthorizedError();
+  }
+
+  if (user.role !== "doctor") {
+    throw new ForbiddenError("Only doctors can update a doctor profile.");
+  }
+
+  const { revision, update } = parseDoctorUpdate(body);
+  const doctorId = parseObjectId(user.id, "doctorId");
+  const result = await repository.updateProfile(doctorId, update, revision);
+
+  if (result.status === "not_found") {
+    throw new NotFoundError("Doctor profile not found.");
+  }
+
+  if (result.status === "conflict") {
+    throw new ConflictError(
+      "REVISION_CONFLICT",
+      "The profile changed since it was loaded. Refresh and try again.",
+      "Revision conflict"
+    );
+  }
+
+  return { data: toProfileDto(result.profile), meta: {} };
 }

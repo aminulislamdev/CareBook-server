@@ -1,9 +1,12 @@
 import { Router } from "express";
+import { authenticate } from "../../middleware/authenticate.ts";
 import { doctorsController } from "./doctors.controller.ts";
 
 export const doctorsRouter = Router();
 
-// /doctors/me is owned by the scheduling/self routes, mounted before this router.
+// Static /me routes must be registered before /:doctorId.
+doctorsRouter.patch("/me", authenticate, doctorsController.updateMe);
+
 doctorsRouter.get("/", doctorsController.searchDoctors);
 doctorsRouter.get("/:doctorId/availability", doctorsController.getDoctorAvailability);
 doctorsRouter.get("/:doctorId", doctorsController.getPublicDoctor);
