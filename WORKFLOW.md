@@ -172,11 +172,11 @@ Maintain the following section in this file.
 ### Current Development Status
 
 - **Current module:** Doctor module
-- **Last completed API:** `GET /api/v1/specialties`, `GET /api/v1/specialties/{slug}`, `GET /api/v1/clinics`, `GET /api/v1/clinics/{slug}`, `GET /api/v1/doctors/{doctorId}`, `GET /api/v1/doctors`, `GET /api/v1/doctors/{doctorId}/availability`, `GET /api/v1/auth/me`, `PATCH /api/v1/doctors/me`, `GET /api/v1/doctors/me`, `GET /api/v1/doctors/me/specialties`, `PUT /api/v1/doctors/me/specialties`
-- **Last commit:** `fead470 feat(doctors): implement replace own specialties API`
-- **Current API:** `GET /api/v1/doctors/me/verification` - implementing
-- **Next API:** `POST /api/v1/doctors/me/verification`
-- **Overall module progress:** 12 of 74 documented endpoints implemented and committed (11 committed + 1 in progress)
+- **Last completed API:** `GET /api/v1/specialties`, `GET /api/v1/specialties/{slug}`, `GET /api/v1/clinics`, `GET /api/v1/clinics/{slug}`, `GET /api/v1/doctors/{doctorId}`, `GET /api/v1/doctors`, `GET /api/v1/doctors/{doctorId}/availability`, `GET /api/v1/auth/me`, `PATCH /api/v1/doctors/me`, `GET /api/v1/doctors/me`, `GET /api/v1/doctors/me/specialties`, `PUT /api/v1/doctors/me/specialties`, `GET /api/v1/doctors/me/verification`
+- **Last commit:** `fa179ab feat(doctors): implement get own verification API`
+- **Current API:** `POST /api/v1/doctors/me/verification` - implementing
+- **Next API:** `POST /api/v1/doctors/me/verification/upload-url`
+- **Overall module progress:** 13 of 74 documented endpoints implemented and committed (12 committed + 1 in progress)
 - **Pending issues:** T3 authorize/clinicScope, 63 protected endpoints, `user_profiles.phone` implementation, Next.js client initialization, approved test tooling (Vitest), doctor verification/upload APIs blocked by storage
 
 ### API Completion Checklist

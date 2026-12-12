@@ -8,6 +8,7 @@ export const doctorsRouter = Router();
 doctorsRouter.get("/me/specialties", authenticate, doctorsController.getMySpecialties);
 doctorsRouter.put("/me/specialties", authenticate, doctorsController.replaceMySpecialties);
 doctorsRouter.get("/me/verification", authenticate, doctorsController.getMyVerification);
+doctorsRouter.post("/me/verification", authenticate, doctorsController.submitMyVerification);
 doctorsRouter.get("/me", authenticate, doctorsController.getMe);
 doctorsRouter.patch("/me", authenticate, doctorsController.updateMe);
 

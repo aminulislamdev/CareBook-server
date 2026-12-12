@@ -35,6 +35,7 @@ export type DoctorProfileDocument = {
   verifiedAt: Date | null;
   verifiedBy: ObjectId | null;
   rejectionReason: string | null;
+  verificationNotes: string | null;
   profileImageKey: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -638,5 +639,76 @@ export const verificationRepository: VerificationRepository = {
       .find({ doctorId }, { projection: { fileName: 1, status: 1, createdAt: 1 } })
       .sort({ createdAt: 1 })
       .toArray();
+  }
+};
+
+export type VerificationSubmissionResult =
+  | { status: "submitted"; profile: DoctorProfileDocument }
+  | { status: "not_found" }
+  | { status: "conflict"; currentStatus: DoctorProfileDocument["verificationStatus"] }
+  | { status: "invalid_documents" };
+
+export type VerificationSubmissionRepository = {
+  submit(
+    doctorId: ObjectId,
+    documentIds: ObjectId[],
+    notes: string | null
+  ): Promise<VerificationSubmissionResult>;
+};
+
+export const verificationSubmissionRepository: VerificationSubmissionRepository = {
+  async submit(doctorId, documentIds, notes) {
+    const collection = await doctorProfilesCollection();
+    const profile = await collection.findOne({ _id: doctorId });
+
+    // 1. The profile must exist.
+    if (profile === null) {
+      return { status: "not_found" };
+    }
+
+    // 2. A pending or verified submission cannot be submitted again.
+    if (profile.verificationStatus === "pending" || profile.verificationStatus === "verified") {
+      return { status: "conflict", currentStatus: profile.verificationStatus };
+    }
+
+    // 3. Every document must belong to this doctor and be clean.
+    const db = await getDb();
+    const cleanCount = await db
+      .collection<VerificationDocumentRow>("doctorVerificationDocuments")
+      .countDocuments({ _id: { $in: documentIds }, doctorId, status: "clean" });
+
+    if (cleanCount !== documentIds.length) {
+      return { status: "invalid_documents" };
+    }
+
+    // 4. Move the profile to pending. The filter prevents a double submit.
+    const now = new Date();
+    const updated = await collection.findOneAndUpdate(
+      { _id: doctorId, verificationStatus: { $nin: ["pending", "verified"] } },
+      {
+        $set: {
+          verificationStatus: "pending",
+          verificationSubmittedAt: now,
+          rejectionReason: null,
+          verificationNotes: notes,
+          updatedAt: now
+        },
+        $inc: { revision: 1 }
+      },
+      { returnDocument: "after" }
+    );
+
+    if (updated === null) {
+      const current = await collection.findOne(
+        { _id: doctorId },
+        { projection: { verificationStatus: 1 } }
+      );
+
+      return current === null
+        ? { status: "not_found" }
+        : { status: "conflict", currentStatus: current.verificationStatus };
+    }
+
+    return { status: "submitted", profile: updated };
   }
 };

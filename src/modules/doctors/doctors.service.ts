@@ -10,6 +10,7 @@ import {
   weekdayOfDateKey
 } from "../../lib/datetime.ts";
 import {
+  AppError,
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -31,6 +32,7 @@ import {
   doctorSpecialtyUpdateRepository,
   doctorUpdateRepository,
   verificationRepository,
+  verificationSubmissionRepository,
   type AvailabilityRepository,
   type DoctorClinicView,
   type DoctorProfileDocument,
@@ -44,7 +46,8 @@ import {
   type IndependentPractice,
   type Qualification,
   type VerificationDocumentRow,
-  type VerificationRepository
+  type VerificationRepository,
+  type VerificationSubmissionRepository
 } from "./doctors.model.ts";
 
 export type DoctorPublicDto = {
@@ -671,20 +674,106 @@ export async function getMyVerification(
     dependencies.listDocuments ?? verificationRepository.listDocuments
   )(doctorId);
 
+  return { data: toVerificationDto(profile, documents), meta: {} };
+}
+
+function toVerificationDto(
+  profile: DoctorProfileDocument,
+  documents: VerificationDocumentRow[]
+) {
   return {
-    data: {
-      doctorId: profile._id.toHexString(),
-      status: profile.verificationStatus,
-      submittedAt: profile.verificationSubmittedAt,
-      verifiedAt: profile.verifiedAt,
-      rejectionReason: profile.rejectionReason,
-      documents: documents.map((document) => ({
-        id: document._id.toHexString(),
-        fileName: document.fileName,
-        status: document.status,
-        createdAt: document.createdAt
-      }))
-    },
-    meta: {}
+    doctorId: profile._id.toHexString(),
+    status: profile.verificationStatus,
+    submittedAt: profile.verificationSubmittedAt,
+    verifiedAt: profile.verifiedAt,
+    rejectionReason: profile.rejectionReason,
+    documents: documents.map((document) => ({
+      id: document._id.toHexString(),
+      fileName: document.fileName,
+      status: document.status,
+      createdAt: document.createdAt
+    }))
   };
+}
+
+/** Reads and checks documentIds/notes from the request body. */
+function parseVerificationSubmission(body: unknown): {
+  documentIds: ObjectId[];
+  notes: string | null;
+} {
+  if (!isRecord(body)) {
+    throw new ValidationError("Request body must be a JSON object.");
+  }
+
+  const rawIds = body.documentIds;
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    throw new ValidationError("documentIds must be a non-empty array.");
+  }
+
+  const seen = new Set<string>();
+  const documentIds = rawIds.map((item, index) => {
+    const id = parseObjectId(item, `documentIds[${index}]`);
+    const key = id.toHexString();
+
+    if (seen.has(key)) {
+      throw new ValidationError("documentIds must not contain duplicates.");
+    }
+
+    seen.add(key);
+    return id;
+  });
+
+  let notes: string | null = null;
+  if (body.notes !== undefined) {
+    if (typeof body.notes !== "string" || body.notes.length > 1000) {
+      throw new ValidationError("notes must be a string of at most 1000 characters.");
+    }
+    notes = body.notes.trim() === "" ? null : body.notes.trim();
+  }
+
+  return { documentIds, notes };
+}
+
+export async function submitMyVerification(
+  user: AuthenticatedUser | undefined,
+  body: unknown,
+  repository: VerificationSubmissionRepository = verificationSubmissionRepository,
+  listDocuments: (doctorId: ObjectId) => Promise<VerificationDocumentRow[]> = verificationRepository.listDocuments
+) {
+  if (user === undefined) {
+    throw new UnauthorizedError();
+  }
+
+  if (user.role !== "doctor") {
+    throw new ForbiddenError("Only doctors can submit verification.");
+  }
+
+  const { documentIds, notes } = parseVerificationSubmission(body);
+  const doctorId = parseObjectId(user.id, "doctorId");
+  const result = await repository.submit(doctorId, documentIds, notes);
+
+  if (result.status === "not_found") {
+    throw new NotFoundError("Doctor profile not found.");
+  }
+
+  if (result.status === "conflict") {
+    throw new ConflictError(
+      "VERIFICATION_ALREADY_IN_PROGRESS",
+      `Verification is already ${result.currentStatus}.`,
+      "Verification cannot be submitted"
+    );
+  }
+
+  if (result.status === "invalid_documents") {
+    throw new AppError(
+      "VERIFICATION_DOCUMENTS_INVALID",
+      "Every document must belong to you and be clean.",
+      422,
+      "Verification documents are invalid"
+    );
+  }
+
+  const documents = await listDocuments(doctorId);
+
+  return { data: toVerificationDto(result.profile, documents), meta: {} };
 }

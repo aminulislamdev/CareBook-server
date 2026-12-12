@@ -33,6 +33,7 @@ const profile: DoctorProfileDocument = {
   verifiedAt: null,
   verifiedBy: null,
   rejectionReason: null,
+  verificationNotes: null,
   profileImageKey: null,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
   updatedAt: new Date("2026-01-01T00:00:00.000Z"),
