@@ -1,5 +1,5 @@
-import type { Collection, Document, ObjectId } from "mongodb";
-import { getDb } from "../../database/mongo-client.ts";
+import { ObjectId, type Collection, type Document } from "mongodb";
+import { connectDb, getDb } from "../../database/mongo-client.ts";
 
 export type Qualification = {
   degree: string;
@@ -519,5 +519,97 @@ export const doctorSelfRepository: DoctorSelfRepository = {
   async findById(doctorId) {
     const collection = await doctorProfilesCollection();
     return collection.findOne({ _id: doctorId });
+  }
+};
+
+type DoctorSpecialtyJoinDocument = {
+  _id: ObjectId;
+  doctorId: ObjectId;
+  specialtyId: ObjectId;
+  isPrimary: boolean;
+  createdAt: Date;
+};
+
+export type SpecialtyUpdateResult =
+  | { status: "updated"; specialties: DoctorSpecialtyView[] }
+  | { status: "unknown_specialty" };
+
+export type DoctorSpecialtyUpdateRepository = {
+  replaceSpecialties(
+    doctorId: ObjectId,
+    specialtyIds: ObjectId[]
+  ): Promise<SpecialtyUpdateResult>;
+};
+
+/** Internal signal used to stop the transaction when a specialty is missing. */
+class UnknownSpecialtyError extends Error {}
+
+export const doctorSpecialtyUpdateRepository: DoctorSpecialtyUpdateRepository = {
+  async replaceSpecialties(doctorId, specialtyIds) {
+    const [db, client] = await Promise.all([getDb(), connectDb()]);
+    const session = client.startSession();
+
+    try {
+      await session.withTransaction(async () => {
+        // 1. Every requested specialty must exist and be active.
+        const activeCount = await db.collection("specialties").countDocuments(
+          { _id: { $in: specialtyIds }, active: true },
+          { session }
+        );
+
+        if (activeCount !== specialtyIds.length) {
+          throw new UnknownSpecialtyError();
+        }
+
+        const collection = db.collection<DoctorSpecialtyJoinDocument>("doctorSpecialties");
+        const existing = await collection
+          .find({ doctorId }, { session, projection: { specialtyId: 1 } })
+          .toArray();
+
+        const existingIds = new Set(existing.map((row) => row.specialtyId.toHexString()));
+        const wantedIds = new Set(specialtyIds.map((id) => id.toHexString()));
+
+        // 2. Remove only the specialties the doctor deselected.
+        const removedIds = [...existingIds]
+          .filter((id) => !wantedIds.has(id))
+          .map((id) => new ObjectId(id));
+
+        if (removedIds.length > 0) {
+          await collection.deleteMany(
+            { doctorId, specialtyId: { $in: removedIds } },
+            { session }
+          );
+        }
+
+        // 3. Insert only the new ones, keeping existing isPrimary flags intact.
+        const addedIds = specialtyIds.filter((id) => !existingIds.has(id.toHexString()));
+
+        if (addedIds.length > 0) {
+          await collection.insertMany(
+            addedIds.map((specialtyId) => ({
+              _id: new ObjectId(),
+              doctorId,
+              specialtyId,
+              isPrimary: false,
+              createdAt: new Date()
+            })),
+            { session }
+          );
+        }
+      });
+    } catch (error) {
+      if (error instanceof UnknownSpecialtyError) {
+        return { status: "unknown_specialty" };
+      }
+      throw error;
+    } finally {
+      await session.endSession();
+    }
+
+    const specialtiesByDoctor = await fetchSpecialties([doctorId]);
+    return {
+      status: "updated",
+      specialties: specialtiesByDoctor.get(doctorId.toHexString()) ?? []
+    };
   }
 };

@@ -28,6 +28,7 @@ import {
   doctorPublicRepository,
   doctorSearchRepository,
   doctorSelfRepository,
+  doctorSpecialtyUpdateRepository,
   doctorUpdateRepository,
   type AvailabilityRepository,
   type DoctorClinicView,
@@ -36,6 +37,7 @@ import {
   type DoctorPublicRepository,
   type DoctorSearchRepository,
   type DoctorSpecialtyView,
+  type DoctorSpecialtyUpdateRepository,
   type DoctorSummaryRow,
   type DoctorUpdateRepository,
   type IndependentPractice,
@@ -583,4 +585,57 @@ export async function getMySpecialties(
   )(doctorId);
 
   return { data: specialties.map(toSpecialtyDto), meta: {} };
+}
+
+/**
+ * Reads `specialtyIds` from the request body.
+ * Every value must be a 24-character id and no id may appear twice.
+ */
+function parseSpecialtyIds(body: unknown): ObjectId[] {
+  if (!isRecord(body)) {
+    throw new ValidationError("Request body must be a JSON object.");
+  }
+
+  const value = body.specialtyIds;
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new ValidationError("specialtyIds must be a non-empty array.");
+  }
+
+  const seen = new Set<string>();
+
+  return value.map((item, index) => {
+    const id = parseObjectId(item, `specialtyIds[${index}]`);
+    const key = id.toHexString();
+
+    if (seen.has(key)) {
+      throw new ValidationError("specialtyIds must not contain duplicates.");
+    }
+
+    seen.add(key);
+    return id;
+  });
+}
+
+export async function replaceMySpecialties(
+  user: AuthenticatedUser | undefined,
+  body: unknown,
+  repository: DoctorSpecialtyUpdateRepository = doctorSpecialtyUpdateRepository
+) {
+  if (user === undefined) {
+    throw new UnauthorizedError();
+  }
+
+  if (user.role !== "doctor") {
+    throw new ForbiddenError("Only doctors can update their specialties.");
+  }
+
+  const specialtyIds = parseSpecialtyIds(body);
+  const doctorId = parseObjectId(user.id, "doctorId");
+  const result = await repository.replaceSpecialties(doctorId, specialtyIds);
+
+  if (result.status === "unknown_specialty") {
+    throw new NotFoundError("One or more specialties were not found or are inactive.");
+  }
+
+  return { data: result.specialties.map(toSpecialtyDto), meta: {} };
 }

@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { sendSuccess } from "../../lib/api-response.ts";
 import { asyncHandler } from "../../lib/async-handler.ts";
-import { getDoctorAvailability, getMyDoctorProfile, getMySpecialties, getPublicDoctor, searchDoctors, updateMyDoctorProfile } from "./doctors.service.ts";
+import { getDoctorAvailability, getMyDoctorProfile, getMySpecialties, getPublicDoctor, replaceMySpecialties, searchDoctors, updateMyDoctorProfile } from "./doctors.service.ts";
 
 export const doctorsController = {
   searchDoctors: asyncHandler(async (req: Request, res: Response) => {
@@ -34,6 +34,11 @@ export const doctorsController = {
 
   getMySpecialties: asyncHandler(async (req: Request, res: Response) => {
     const result = await getMySpecialties(req.user);
+    sendSuccess(req, res, result.data, result.meta);
+  }),
+
+  replaceMySpecialties: asyncHandler(async (req: Request, res: Response) => {
+    const result = await replaceMySpecialties(req.user, req.body);
     sendSuccess(req, res, result.data, result.meta);
   })
 };

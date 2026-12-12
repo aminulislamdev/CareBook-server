@@ -172,11 +172,11 @@ Maintain the following section in this file.
 ### Current Development Status
 
 - **Current module:** Doctor module
-- **Last completed API:** `GET /api/v1/specialties`, `GET /api/v1/specialties/{slug}`, `GET /api/v1/clinics`, `GET /api/v1/clinics/{slug}`, `GET /api/v1/doctors/{doctorId}`, `GET /api/v1/doctors`, `GET /api/v1/doctors/{doctorId}/availability`, `GET /api/v1/auth/me`, `PATCH /api/v1/doctors/me`, `GET /api/v1/doctors/me`
-- **Last commit:** `dbc18e3 feat(doctors): implement get own doctor profile API`
-- **Current API:** `GET /api/v1/doctors/me/specialties` - implementing
-- **Next API:** `PUT /api/v1/doctors/me/specialties`
-- **Overall module progress:** 10 of 74 documented endpoints implemented and committed (9 committed + 1 in progress)
+- **Last completed API:** `GET /api/v1/specialties`, `GET /api/v1/specialties/{slug}`, `GET /api/v1/clinics`, `GET /api/v1/clinics/{slug}`, `GET /api/v1/doctors/{doctorId}`, `GET /api/v1/doctors`, `GET /api/v1/doctors/{doctorId}/availability`, `GET /api/v1/auth/me`, `PATCH /api/v1/doctors/me`, `GET /api/v1/doctors/me`, `GET /api/v1/doctors/me/specialties`
+- **Last commit:** `136f89a feat(doctors): implement get own specialties API`
+- **Current API:** `PUT /api/v1/doctors/me/specialties` - implementing
+- **Next API:** `GET /api/v1/doctors/me/verification`
+- **Overall module progress:** 11 of 74 documented endpoints implemented and committed (10 committed + 1 in progress)
 - **Pending issues:** T3 authorize/clinicScope, 63 protected endpoints, `user_profiles.phone` implementation, Next.js client initialization, approved test tooling (Vitest), doctor verification/upload APIs blocked by storage
 
 ### API Completion Checklist
