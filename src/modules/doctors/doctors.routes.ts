@@ -5,6 +5,7 @@ import { doctorsController } from "./doctors.controller.ts";
 export const doctorsRouter = Router();
 
 // Static /me routes must be registered before /:doctorId.
+doctorsRouter.get("/me/specialties", authenticate, doctorsController.getMySpecialties);
 doctorsRouter.get("/me", authenticate, doctorsController.getMe);
 doctorsRouter.patch("/me", authenticate, doctorsController.updateMe);
 

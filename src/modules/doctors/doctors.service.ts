@@ -560,3 +560,27 @@ export async function getMyDoctorProfile(
     meta: {}
   };
 }
+
+export type DoctorSpecialtiesDependencies = {
+  listSpecialties?: (doctorId: ObjectId) => Promise<DoctorSpecialtyView[]>;
+};
+
+export async function getMySpecialties(
+  user: AuthenticatedUser | undefined,
+  dependencies: DoctorSpecialtiesDependencies = {}
+) {
+  if (user === undefined) {
+    throw new UnauthorizedError();
+  }
+
+  if (user.role !== "doctor") {
+    throw new ForbiddenError("Only doctors can access this resource.");
+  }
+
+  const doctorId = parseObjectId(user.id, "doctorId");
+  const specialties = await (
+    dependencies.listSpecialties ?? doctorPublicRepository.listSpecialties
+  )(doctorId);
+
+  return { data: specialties.map(toSpecialtyDto), meta: {} };
+}
