@@ -30,6 +30,7 @@ import {
   doctorSelfRepository,
   doctorSpecialtyUpdateRepository,
   doctorUpdateRepository,
+  verificationRepository,
   type AvailabilityRepository,
   type DoctorClinicView,
   type DoctorProfileDocument,
@@ -41,7 +42,9 @@ import {
   type DoctorSummaryRow,
   type DoctorUpdateRepository,
   type IndependentPractice,
-  type Qualification
+  type Qualification,
+  type VerificationDocumentRow,
+  type VerificationRepository
 } from "./doctors.model.ts";
 
 export type DoctorPublicDto = {
@@ -638,4 +641,50 @@ export async function replaceMySpecialties(
   }
 
   return { data: result.specialties.map(toSpecialtyDto), meta: {} };
+}
+
+export type DoctorVerificationDependencies = {
+  findProfile?: (doctorId: ObjectId) => Promise<DoctorProfileDocument | null>;
+  listDocuments?: (doctorId: ObjectId) => Promise<VerificationDocumentRow[]>;
+};
+
+export async function getMyVerification(
+  user: AuthenticatedUser | undefined,
+  dependencies: DoctorVerificationDependencies = {}
+) {
+  if (user === undefined) {
+    throw new UnauthorizedError();
+  }
+
+  if (user.role !== "doctor") {
+    throw new ForbiddenError("Only doctors can access this resource.");
+  }
+
+  const doctorId = parseObjectId(user.id, "doctorId");
+  const profile = await (dependencies.findProfile ?? doctorSelfRepository.findById)(doctorId);
+
+  if (profile === null) {
+    throw new NotFoundError("Doctor profile not found.");
+  }
+
+  const documents = await (
+    dependencies.listDocuments ?? verificationRepository.listDocuments
+  )(doctorId);
+
+  return {
+    data: {
+      doctorId: profile._id.toHexString(),
+      status: profile.verificationStatus,
+      submittedAt: profile.verificationSubmittedAt,
+      verifiedAt: profile.verifiedAt,
+      rejectionReason: profile.rejectionReason,
+      documents: documents.map((document) => ({
+        id: document._id.toHexString(),
+        fileName: document.fileName,
+        status: document.status,
+        createdAt: document.createdAt
+      }))
+    },
+    meta: {}
+  };
 }

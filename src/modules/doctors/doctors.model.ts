@@ -31,6 +31,10 @@ export type DoctorProfileDocument = {
   defaultBookingMode: "instant" | "approval";
   consultationFeeMinor: number | null;
   verificationStatus: "not_submitted" | "pending" | "verified" | "rejected" | "revoked";
+  verificationSubmittedAt: Date | null;
+  verifiedAt: Date | null;
+  verifiedBy: ObjectId | null;
+  rejectionReason: string | null;
   profileImageKey: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -611,5 +615,28 @@ export const doctorSpecialtyUpdateRepository: DoctorSpecialtyUpdateRepository = 
       status: "updated",
       specialties: specialtiesByDoctor.get(doctorId.toHexString()) ?? []
     };
+  }
+};
+
+export type VerificationDocumentRow = {
+  _id: ObjectId;
+  doctorId: ObjectId;
+  fileName: string;
+  status: string;
+  createdAt: Date;
+};
+
+export type VerificationRepository = {
+  listDocuments(doctorId: ObjectId): Promise<VerificationDocumentRow[]>;
+};
+
+export const verificationRepository: VerificationRepository = {
+  async listDocuments(doctorId) {
+    const db = await getDb();
+    return db
+      .collection<VerificationDocumentRow>("doctorVerificationDocuments")
+      .find({ doctorId }, { projection: { fileName: 1, status: 1, createdAt: 1 } })
+      .sort({ createdAt: 1 })
+      .toArray();
   }
 };
