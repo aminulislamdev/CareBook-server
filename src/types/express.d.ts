@@ -9,7 +9,7 @@ declare global {
         role: "patient" | "doctor" | "clinic" | "admin";
         status: "pending" | "active" | "suspended" | "deactivated";
         clinicId: string | null;
-        verificationState: "not_submitted" | "pending" | "verified" | "rejected" | "revoked";
+        verificationState: "not_submitted" | "pending" | "verified" | "rejected" | "revoked" | "not_required";
       };
     }
   }

@@ -27,6 +27,11 @@ type SeededCredential = {
   password: string;
 };
 
+type CredentialsFile = {
+  doctors: SeededCredential[];
+  patients: SeededCredential[];
+};
+
 async function collectionCounts(db: Db): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
 
@@ -37,13 +42,16 @@ async function collectionCounts(db: Db): Promise<Record<string, number>> {
   return counts;
 }
 
-async function readExistingCredentials(): Promise<SeededCredential[]> {
+async function readExistingCredentials(): Promise<CredentialsFile> {
   try {
     const raw = await readFile(CREDENTIALS_PATH, "utf8");
-    const parsed = JSON.parse(raw) as { doctors?: SeededCredential[] };
-    return parsed.doctors ?? [];
+    const parsed = JSON.parse(raw) as {
+      doctors?: SeededCredential[];
+      patients?: SeededCredential[];
+    };
+    return { doctors: parsed.doctors ?? [], patients: parsed.patients ?? [] };
   } catch {
-    return [];
+    return { doctors: [], patients: [] };
   }
 }
 
@@ -128,6 +136,7 @@ async function main(): Promise<void> {
 
   // 2. Doctors - sign up through Better Auth so credentials/account records are correct.
   const createdCredentials: SeededCredential[] = [];
+  let createdPatient: SeededCredential | null = null;
   let created = 0;
   let skipped = 0;
   let availabilityRules = 0;
@@ -302,21 +311,78 @@ async function main(): Promise<void> {
     console.log(`doctor ${label}: created`);
   }
 
-  // 8. Credentials file - local only, gitignored, never printed.
-  if (createdCredentials.length > 0) {
+  // 8. One patient account for patient-side testing.
+  const patientEmail = "patient.seed@forcarebook.test";
+  const existingPatient = await db
+    .collection("user")
+    .findOne({ email: patientEmail }, { projection: { _id: 1 } });
+
+  if (existingPatient !== null) {
+    console.log("patient: skipped (already exists)");
+  } else {
+    const password = randomBytes(24).toString("base64url");
+    const signup = await auth.api.signUpEmail({
+      body: { name: "Seed Patient", email: patientEmail, password }
+    });
+
+    const userId = signup.user.id;
+    if (!/^[a-f0-9]{24}$/i.test(userId)) {
+      throw new Error("patient: unexpected Better Auth user id format; aborting.");
+    }
+
+    await db.collection("user_profiles").updateOne(
+      { _id: userId },
+      {
+        $set: {
+          role: "patient",
+          status: "active",
+          verificationState: "not_required",
+          updatedAt: now
+        },
+        $setOnInsert: { createdAt: now }
+      },
+      { upsert: true }
+    );
+
+    // Mirror role/status for the current public-search query.
+    await db.collection("user").updateOne(
+      { _id: new ObjectId(userId) },
+      { $set: { role: "patient", status: "active" } }
+    );
+
+    createdPatient = { email: patientEmail, password };
+    console.log("patient: created");
+  }
+
+  // 9. Credentials file - local only, gitignored, never printed.
+  if (createdCredentials.length > 0 || createdPatient !== null) {
     const existingCredentials = await readExistingCredentials();
-    const merged = [
-      ...existingCredentials.filter(
+    const mergedDoctors = [
+      ...existingCredentials.doctors.filter(
         (credential) =>
           !createdCredentials.some((createdCredential) => createdCredential.email === credential.email)
       ),
       ...createdCredentials
     ];
+    const mergedPatients = [
+      ...existingCredentials.patients.filter(
+        (credential) => credential.email !== createdPatient?.email
+      ),
+      ...(createdPatient === null ? [] : [createdPatient])
+    ];
 
     await mkdir(join(process.cwd(), "seeds"), { recursive: true });
     await writeFile(
       CREDENTIALS_PATH,
-      JSON.stringify({ generatedAt: new Date().toISOString(), doctors: merged }, null, 2),
+      JSON.stringify(
+        {
+          generatedAt: new Date().toISOString(),
+          doctors: mergedDoctors,
+          patients: mergedPatients
+        },
+        null,
+        2
+      ),
       { encoding: "utf8", mode: 0o600 }
     );
   }

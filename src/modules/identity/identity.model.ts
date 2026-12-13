@@ -5,7 +5,13 @@ export type UserRole = "patient" | "doctor" | "clinic" | "admin";
 
 export type UserProfileStatus = "pending" | "active" | "suspended" | "deactivated";
 
-export type VerificationState = "not_submitted" | "pending" | "verified" | "rejected" | "revoked";
+export type VerificationState =
+  | "not_submitted"
+  | "pending"
+  | "verified"
+  | "rejected"
+  | "revoked"
+  | "not_required";
 
 /**
  * Linked profile keyed by the Better Auth user id (UD-03).
