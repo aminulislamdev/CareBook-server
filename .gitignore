@@ -20,3 +20,6 @@ coverage/
 # OS files
 .DS_Store
 Thumbs.db
+# Local seed credentials
+seeds/credentials.local.json
+seeds/*.local.*
