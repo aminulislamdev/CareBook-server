@@ -3,7 +3,20 @@ import { join } from "node:path";
 import { ObjectId } from "mongodb";
 import { closeDb, getDb } from "../src/database/mongo-client.ts";
 
-const SEED_EMAIL_PATTERN = /^seed\.doctor\.\d{2}@forcarebook\.test$/;
+const SEED_EMAIL_PATTERN = /^(seed\.doctor\.\d{2}|patient\.seed)@forcarebook\.test$/;
+const removeAccounts = process.argv.includes("--accounts");
+
+function toObjectIds(ids: unknown[]): ObjectId[] {
+  return ids.flatMap((id) => {
+    if (id instanceof ObjectId) {
+      return [id];
+    }
+    if (typeof id === "string" && /^[a-f0-9]{24}$/i.test(id)) {
+      return [new ObjectId(id)];
+    }
+    return [];
+  });
+}
 
 async function main(): Promise<void> {
   const db = await getDb();
@@ -12,39 +25,84 @@ async function main(): Promise<void> {
     throw new Error("Refusing to clean a database whose name looks like production.");
   }
 
-  const users = await db
+  const seedUsers = await db
     .collection("user")
     .find({ email: { $regex: SEED_EMAIL_PATTERN } }, { projection: { _id: 1, email: 1 } })
     .toArray();
 
-  const ids = users.map((user) => user._id);
-  const objectIds = ids.filter((id): id is ObjectId => id instanceof ObjectId);
-  const idStrings = ids.map((id) => (id instanceof ObjectId ? id.toHexString() : String(id)));
+  const seedUserIds = seedUsers.map((user) => user._id);
+  const seedObjectIds = toObjectIds(seedUserIds);
 
-  if (ids.length === 0) {
-    console.log("No seeded doctors found. Nothing to clean.");
-    await closeDb();
-    return;
+  const patientObjectIds = toObjectIds(
+    seedUsers
+      .filter((user) => String(user.email).startsWith("patient.seed@"))
+      .map((user) => user._id)
+  );
+
+  // 1. Booking artifacts for seeded patients/doctors.
+  const appointments = await db
+    .collection("appointments")
+    .find(
+      {
+        $or: [
+          { patientId: { $in: seedObjectIds } },
+          { doctorId: { $in: seedObjectIds } }
+        ]
+      },
+      { projection: { _id: 1, slotKey: 1 } }
+    )
+    .toArray();
+
+  const appointmentIds = appointments.map((appointment) => appointment._id);
+  const slotKeys = appointments.flatMap((appointment) =>
+    typeof appointment.slotKey === "string" ? [appointment.slotKey] : []
+  );
+
+  const reservations = await db.collection("slotReservations").deleteMany({
+    $or: [
+      { appointmentId: { $in: appointmentIds } },
+      { _id: { $in: slotKeys } },
+      { doctorId: { $in: seedObjectIds } }
+    ]
+  });
+
+  const deletedAppointments = await db
+    .collection("appointments")
+    .deleteMany({ _id: { $in: appointmentIds } });
+
+  const idempotency = await db
+    .collection("idempotencyKeys")
+    .deleteMany({ patientId: { $in: patientObjectIds } });
+
+  console.log(`Seeded users found: ${seedUsers.length}`);
+  console.log(`Appointments deleted: ${deletedAppointments.deletedCount}`);
+  console.log(`Slot reservations deleted: ${reservations.deletedCount}`);
+  console.log(`Idempotency records deleted: ${idempotency.deletedCount}`);
+  console.log("Reference counters were left unchanged (the global sequence is not reset).");
+
+  // 2. Optional full account rollback (old behaviour).
+  if (removeAccounts) {
+    const idStrings = seedUserIds.map((id) =>
+      id instanceof ObjectId ? id.toHexString() : String(id)
+    );
+    const authIds = [...idStrings, ...seedObjectIds];
+
+    await db.collection("user_profiles").deleteMany({ _id: { $in: idStrings } });
+    await db.collection("doctorProfiles").deleteMany({ _id: { $in: seedObjectIds } });
+    await db.collection("doctorSpecialties").deleteMany({ doctorId: { $in: seedObjectIds } });
+    await db.collection("clinicMemberships").deleteMany({ userId: { $in: seedObjectIds } });
+    await db.collection("doctorAvailability").deleteMany({ doctorId: { $in: seedObjectIds } });
+    await db.collection("session").deleteMany({ userId: { $in: authIds } });
+    await db.collection("account").deleteMany({ userId: { $in: authIds } });
+    await db.collection("user").deleteMany({ _id: { $in: seedUserIds } });
+    await rm(join(process.cwd(), "seeds", "credentials.local.json"), { force: true });
+
+    console.log("Seeded accounts and local credentials were removed (--accounts).");
+  } else {
+    console.log(
+      "Accounts, profiles, specialties, clinics and credentials were preserved. Use --accounts for a full rollback."
+    );
   }
-
-  // Linked application data.
-  await db.collection("user_profiles").deleteMany({ _id: { $in: idStrings } });
-  await db.collection("doctorProfiles").deleteMany({ _id: { $in: objectIds } });
-  await db.collection("doctorSpecialties").deleteMany({ doctorId: { $in: objectIds } });
-  await db.collection("clinicMemberships").deleteMany({ userId: { $in: objectIds } });
-  await db.collection("doctorAvailability").deleteMany({ doctorId: { $in: objectIds } });
-
-  // Better Auth records (id field type can be string or ObjectId).
-  const authIds = [...idStrings, ...objectIds];
-  await db.collection("session").deleteMany({ userId: { $in: authIds } });
-  await db.collection("account").deleteMany({ userId: { $in: authIds } });
-  await db.collection("user").deleteMany({ _id: { $in: ids } });
-
-  // Local credentials for the removed accounts.
-  await rm(join(process.cwd(), "seeds", "credentials.local.json"), { force: true });
-
-  console.log(`Removed ${users.length} seeded doctors and their linked records.`);
-  console.log("Shared specialty and clinic reference data was left in place.");
 
   await closeDb();
 }

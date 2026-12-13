@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { bookingRouter } from "../modules/booking/routes.ts";
+import { bookingRouter } from "../modules/booking/booking.routes.ts";
 import { clinicsRouter } from "../modules/clinics/clinics.routes.ts";
 import { specialtiesRouter } from "../modules/directory/directory.routes.ts";
 import { doctorsRouter } from "../modules/doctors/doctors.routes.ts";

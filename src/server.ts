@@ -1,5 +1,6 @@
 import app from "./app.ts";
 import { env } from "./config/env.ts";
+import { ensureDatabaseIndexes } from "./database/indexes.ts";
 import { closeDb, connectDb, isMongoConfigured, pingDb } from "./database/mongo-client.ts";
 import { logger } from "./lib/logger.ts";
 
@@ -13,6 +14,7 @@ async function start(): Promise<void> {
       throw new Error("MongoDB readiness check failed.");
     }
 
+    await ensureDatabaseIndexes();
     logger.info("MongoDB readiness check passed");
   } else {
     logger.warn("MongoDB is not configured; starting without a database connection");
